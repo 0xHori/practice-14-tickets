@@ -15,3 +15,44 @@ td {
   text-align: left;
   border-bottom: 1px solid #cbd5e1;
 }
+
+.ticket-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: end;
+  gap: 0.75rem;
+}
+
+.ticket-form label {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.ticket-form input,
+.ticket-form select,
+button {
+  font: inherit;
+  padding: 0.4rem 0.6rem;
+}
+
+.form-error {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: #a32323;
+}
+
+.ticket-table {
+  overflow-x: auto;
+}
+
+.ticket-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+@media (max-width: 640px) {
+  .ticket-form {
+    grid-template-columns: 1fr;
+  }
+}

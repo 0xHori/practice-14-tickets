@@ -1,12 +1,17 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { requestJson } from './api.js'
+import TicketForm from './components/TicketForm.jsx'
 import TicketList from './components/TicketList.jsx'
 import './App.css'
 
 export default function App() {
   const [data, setData] = useState(null)
-  const [error, setError] = useState('')
+  const [loadError, setLoadError] = useState('')
+  const [actionError, setActionError] = useState('')
+  const [loading, setLoading] = useState(true)
+  const [saving, setSaving] = useState(false)
   const [attempt, setAttempt] = useState(0)
+  const actionInProgress = useRef(false)
 
   useEffect(() => {
     const controller = new AbortController()
@@ -24,7 +29,11 @@ export default function App() {
         }
       } catch (requestError) {
         if (!controller.signal.aborted) {
-          setError(`Не удалось загрузить данные. ${requestError.message}`)
+          setLoadError(`Не удалось загрузить данные. ${requestError.message}`)
+        }
+      } finally {
+        if (!controller.signal.aborted) {
+          setLoading(false)
         }
       }
     }
@@ -33,29 +42,87 @@ export default function App() {
     return () => controller.abort()
   }, [attempt])
 
-  function retry() {
-    setError('')
+  function reload() {
+    setLoadError('')
+    setLoading(true)
     setAttempt((previous) => previous + 1)
   }
+
+  async function changeTicket(path, method, body, errorMessage) {
+    if (loading || actionInProgress.current) return false
+
+    actionInProgress.current = true
+    setSaving(true)
+    setActionError('')
+
+    try {
+      const options = { method }
+      if (body !== undefined) {
+        options.headers = { 'Content-Type': 'application/json' }
+        options.body = JSON.stringify(body)
+      }
+
+      await requestJson(path, options)
+      reload()
+      return true
+    } catch (requestError) {
+      setActionError(`${errorMessage} ${requestError.message}`)
+      return false
+    } finally {
+      actionInProgress.current = false
+      setSaving(false)
+    }
+  }
+
+  function createTicket(fields) {
+    return changeTicket('/api/tickets', 'POST', fields, 'Не удалось добавить обращение.')
+  }
+
+  function toggleTicket(ticket) {
+    const status = ticket.status === 'open' ? 'closed' : 'open'
+    return changeTicket(
+      `/api/tickets/${ticket.id}`, 'PATCH', { status }, 'Не удалось изменить статус.',
+    )
+  }
+
+  function deleteTicket(ticket) {
+    if (window.confirm(`Удалить обращение «${ticket.title}»?`)) {
+      return changeTicket(
+        `/api/tickets/${ticket.id}`, 'DELETE', undefined, 'Не удалось удалить обращение.',
+      )
+    }
+  }
+
+  const disabled = loading || saving
 
   return (
     <main>
       <h1>Система регистрации обращений</h1>
 
-      {error && (
+      {data && (
+        <TicketForm categories={data.categories} disabled={disabled} onCreate={createTicket} />
+      )}
+
+      {saving && <p role="status">Выполняется запрос…</p>}
+      {loading && <p role="status">Загрузка обращений…</p>}
+      {actionError && <p role="alert">{actionError}</p>}
+
+      {loadError && (
         <div role="alert">
-          <p>{error}</p>
-          <button type="button" onClick={retry}>Повторить загрузку</button>
+          <p>{loadError}</p>
+          <button type="button" onClick={reload}>Повторить загрузку</button>
         </div>
       )}
 
-      {!data && !error && <p role="status">Загрузка обращений…</p>}
-
       {data && (
         <>
-          <p>Категории: {data.categories.map((category) => category.name).join(', ')}</p>
           <h2>Обращения</h2>
-          <TicketList tickets={data.tickets} />
+          <TicketList
+            tickets={data.tickets}
+            disabled={disabled}
+            onToggle={toggleTicket}
+            onDelete={deleteTicket}
+          />
         </>
       )}
     </main>
