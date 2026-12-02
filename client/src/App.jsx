@@ -11,6 +11,9 @@ export default function App() {
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [attempt, setAttempt] = useState(0)
+  const [queryInput, setQueryInput] = useState('')
+  const [statusInput, setStatusInput] = useState('')
+  const [filters, setFilters] = useState({ query: '', status: '' })
   const actionInProgress = useRef(false)
 
   useEffect(() => {
@@ -19,9 +22,15 @@ export default function App() {
 
     async function load() {
       try {
+        const params = new URLSearchParams()
+        if (filters.query) params.set('q', filters.query)
+        if (filters.status) params.set('status', filters.status)
+
+        const search = params.toString()
+        const ticketsUrl = search ? `/api/tickets?${search}` : '/api/tickets'
         const [categories, result] = await Promise.all([
           requestJson('/api/categories', options),
-          requestJson('/api/tickets', options),
+          requestJson(ticketsUrl, options),
         ])
 
         if (!controller.signal.aborted) {
@@ -40,12 +49,21 @@ export default function App() {
 
     load()
     return () => controller.abort()
-  }, [attempt])
+  }, [attempt, filters])
 
   function reload() {
     setLoadError('')
     setLoading(true)
     setAttempt((previous) => previous + 1)
+  }
+
+  function applyFilters(event) {
+    event.preventDefault()
+    if (loading || saving) return
+
+    setLoadError('')
+    setLoading(true)
+    setFilters({ query: queryInput.trim(), status: statusInput })
   }
 
   async function changeTicket(path, method, body, errorMessage) {
@@ -117,6 +135,33 @@ export default function App() {
       {data && (
         <>
           <h2>Обращения</h2>
+          <form className="ticket-form" onSubmit={applyFilters}>
+            <label>
+              Поиск по названию
+              <input
+                type="search"
+                maxLength={100}
+                value={queryInput}
+                onChange={(event) => setQueryInput(event.target.value)}
+              />
+            </label>
+
+            <label>
+              Статус
+              <select value={statusInput} onChange={(event) => setStatusInput(event.target.value)}>
+                <option value="">Все</option>
+                <option value="open">Открытые</option>
+                <option value="closed">Закрытые</option>
+              </select>
+            </label>
+
+            <button type="submit" disabled={disabled}>Применить</button>
+          </form>
+
+          <p>
+            Обращений в выборке: {data.tickets.length}.
+            {' '}Открытых: {data.tickets.filter((ticket) => ticket.status === 'open').length}.
+          </p>
           <TicketList
             tickets={data.tickets}
             disabled={disabled}
