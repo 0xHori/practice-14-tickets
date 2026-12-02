@@ -24,16 +24,50 @@ app.get('/api/categories', async (_req, res) => {
   res.json(rows);
 });
 
-app.get('/api/tickets', async (_req, res) => {
+app.get('/api/tickets', async (req, res) => {
+  const { q = '', status = '' } = req.query;
+
+  if (typeof q !== 'string' || [...q].length > 100 || q.includes('\0')) {
+    return res.status(400).json({ error: 'invalid_query' });
+  }
+
+  if (status !== '' && !isTicketStatus(status)) {
+    return res.status(400).json({ error: 'invalid_status' });
+  }
+
   const { rows } = await pool.query(`
     SELECT t.id, t.title, t.status,
            c.id AS "categoryId", c.name AS "categoryName"
     FROM tickets AS t
     JOIN categories AS c ON c.id = t.category_id
+    WHERE ($1 = '' OR strpos(lower(t.title), lower($1)) > 0)
+      AND ($2 = '' OR t.status = $2)
     ORDER BY t.id
-  `);
+  `, [q.trim(), status]);
 
-  res.json({ items: rows });
+  return res.json({ items: rows });
+});
+
+app.get('/api/tickets/:id', async (req, res) => {
+  const id = parseRouteId(req.params.id);
+
+  if (id === null) {
+    return res.status(400).json({ error: 'invalid_request' });
+  }
+
+  const { rows } = await pool.query(`
+    SELECT t.id, t.title, t.status,
+           c.id AS "categoryId", c.name AS "categoryName"
+    FROM tickets AS t
+    JOIN categories AS c ON c.id = t.category_id
+    WHERE t.id = $1
+  `, [id]);
+
+  if (rows.length === 0) {
+    return res.status(404).json({ error: 'ticket_not_found' });
+  }
+
+  return res.json(rows[0]);
 });
 
 app.post('/api/tickets', async (req, res) => {
