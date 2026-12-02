@@ -161,6 +161,7 @@ export default function App() {
           <p>
             Обращений в выборке: {data.tickets.length}.
             {' '}Открытых: {data.tickets.filter((ticket) => ticket.status === 'open').length}.
+            {' '}Закрытых: {data.tickets.filter((ticket) => ticket.status === 'closed').length}.
           </p>
           <TicketList
             tickets={data.tickets}
